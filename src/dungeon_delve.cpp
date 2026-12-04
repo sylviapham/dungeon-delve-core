@@ -131,7 +131,12 @@ HeroPtr make_hero(const char* name, int hp, int strength, int armor)
     h->gold     = 0;
     h->xp       = 0;
     h->level    = 1;
+    h->skills.insert(1, "Level 1 Skill");
     h->potions  = 2;
+
+    for (int i = 0; i < h->potions; ++i) {
+    h->inventory.insert("Potion");
+}
     return h;
 }
 
@@ -488,11 +493,18 @@ int run_monster_round(Wave& wave, Hero& hero, int verbose,
 {
     int total = 0;
 
-    for (size_t i = 0; i < wave.size(); ++i) {
-        Monster* m = raw(wave[i]);
+    // Build 6: FIFO initiative order using our hand-written queue.
+    TurnQueue<Monster*> initiative;
+    std::size_t queued = 0;
 
+    for (; queued < wave.size(); ++queued) {
+        initiative.enqueue(raw(wave[queued]));
+    }
+
+    Monster* m = nullptr;
+
+    while (hero.hp > 0 && initiative.dequeue(m)) {
         if (m->is_dead) continue;
-        if (hero.hp <= 0) break;
 
         if (acted_names != nullptr)
             acted_names->push_back(std::string(m->name));
@@ -505,6 +517,12 @@ int run_monster_round(Wave& wave, Hero& hero, int verbose,
                 std::printf("Ability failed: %s\n", e.what());
             }
         }
+
+        // Add newly summoned monsters to the end of the queue.
+        while (queued < wave.size()) {
+            initiative.enqueue(raw(wave[queued]));
+            ++queued;
+        }
     }
 
     return total;
@@ -513,19 +531,51 @@ int run_monster_round(Wave& wave, Hero& hero, int verbose,
 /* Hero attacks the first living monster. */
 int run_hero_round(Wave& wave, Hero& hero, int verbose)
 {
+    ActionStack<CombatAction> history;
+    return run_hero_round(wave, hero, verbose, history);
+}
+
+int run_hero_round(Wave& wave, Hero& hero, int verbose,
+                   ActionStack<CombatAction>& history)
+{
     for (size_t i = 0; i < wave.size(); i++) {
         if (wave[i]->is_dead) continue;
 
-        int dealt = resolve_attack_on_monster(hero, *raw(wave[i]));
+        Monster* target = raw(wave[i]);
+
+        history.push(CombatAction{
+            target,
+            target->hp,
+            target->is_dead
+        });
+
+        int dealt = resolve_attack_on_monster(hero, *target);
+
         if (verbose) {
-            std::printf("  %s strikes %s ........... %d damage\n",
-                        hero.name, wave[i]->name, dealt);
-            if (wave[i]->is_dead)
-                std::printf("  %s falls.\n", wave[i]->name);
+            std::printf("  %s strikes %s .......... %d damage\n",
+                        hero.name, target->name, dealt);
+
+            if (target->is_dead)
+                std::printf("  %s falls.\n", target->name);
         }
+
         return dealt;
     }
+
     return 0;
+}
+
+bool undo_combat_action(ActionStack<CombatAction>& history)
+{
+    CombatAction action;
+
+    if (!history.pop(action))
+        return false;
+
+    action.target->hp = action.previous_hp;
+    action.target->is_dead = action.previous_is_dead;
+
+    return true;
 }
 
 /* ---------------------------------------------------------------------------
@@ -535,6 +585,7 @@ int run_hero_round(Wave& wave, Hero& hero, int verbose)
 int run_encounter(Hero& hero, Wave& wave, int verbose)
 {
     int round = 1;
+    ActionStack<CombatAction> history;
 
     if (verbose) {
         std::printf("\n");
@@ -546,7 +597,7 @@ int run_encounter(Hero& hero, Wave& wave, int verbose)
         if (verbose)
             std::printf("\n[round %d]\n", round);
 
-        run_hero_round(wave, hero, verbose);
+        run_hero_round(wave, hero, verbose, history);
 
         if (wave_is_cleared(wave)) break;
 
@@ -594,6 +645,7 @@ void check_level_up(Hero& h, int verbose)
     while (h.xp >= xp_for_next_level(h.level)) {
         h.xp -= xp_for_next_level(h.level);
         h.level++;
+        h.skills.insert(h.level, "Level " + std::to_string(h.level) + " Skill");
         h.max_hp   += 10;
         h.hp        = h.max_hp;
         h.strength += 2;
@@ -625,6 +677,7 @@ void visit_merchant(Merchant& mer, Hero& hero, int verbose)
     while (hero.gold >= potion_price && hero.potions < 5) {
         hero.gold -= potion_price;
         hero.potions++;
+        hero.inventory.insert("Potion");
         mer.gold  += potion_price;
         if (verbose)
             std::printf("  bought a potion. potions=%d gold=%d\n",
@@ -636,6 +689,7 @@ void quaff_potion(Hero& h, int verbose)
 {
     if (h.potions <= 0) return;
     h.potions--;
+    h.inventory.remove("Potion");
     int healed = roll_dice(3, 6);
     h.hp += healed;
     if (h.hp > h.max_hp) h.hp = h.max_hp;
@@ -688,7 +742,15 @@ HeroPtr load_hero(const char* path)
     std::fscanf(f, "%d", &h->gold);
     std::fscanf(f, "%d", &h->xp);
     std::fscanf(f, "%d", &h->level);
+    for (int i = 1; i <= h->level; ++i)
+{
+    h->skills.insert(i, "Level " + std::to_string(i) + " Skill");
+}
     std::fscanf(f, "%d", &h->potions);
+    for (int i = 0; i < h->potions; ++i)
+{
+    h->inventory.insert("Potion");
+}
 
     std::fclose(f);
     return h;

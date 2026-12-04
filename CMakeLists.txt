@@ -114,14 +114,6 @@ enable_testing()
 add_executable(regression tests/regression.cpp)
 target_link_libraries(regression PRIVATE dd_engine dd_sanitize_flags)
 
-# Build 05 - Container tests
-add_executable(build05_tests tests/build05_tests.cpp)
-target_include_directories(build05_tests PRIVATE include)
-target_link_libraries(build05_tests PRIVATE dd_engine dd_sanitize_flags)
-
-add_test(NAME build05_species_unique
-         COMMAND build05_tests)
-
 add_test(NAME encounter_resolves
          COMMAND regression encounter_resolves)
 
@@ -147,3 +139,21 @@ set_tests_properties(encounter_resolves loot_table_intact roster_survives_reallo
     PROPERTIES
         ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0:abort_on_error=0"
         TIMEOUT 60)
+
+# Build 6 structure tests
+add_executable(build06_tests tests/build06_tests.cpp)
+target_include_directories(build06_tests PRIVATE include)
+target_link_libraries(build06_tests PRIVATE dd_engine dd_sanitize_flags)
+add_test(NAME build06_structures COMMAND build06_tests)
+
+# Build 6 performance benchmark
+add_executable(build06_benchmark tests/build06_benchmark.cpp)
+target_include_directories(build06_benchmark PRIVATE include)
+
+# Build 05 - Container tests
+add_executable(build05_tests tests/build05_tests.cpp)
+target_include_directories(build05_tests PRIVATE include)
+target_link_libraries(build05_tests PRIVATE dd_engine dd_sanitize_flags)
+
+add_test(NAME build05_species_unique
+         COMMAND build05_tests)

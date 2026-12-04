@@ -27,6 +27,7 @@ class Ability;
 #include <string>
 #include <vector>
 #include "damage.h"
+#include "structures.h"
 
 class Ability;
 
@@ -78,6 +79,8 @@ struct Hero : Entity, Combatant {
     int  xp;
     int  level;
     int  potions;
+    InventoryList<std::string> inventory;
+    SkillTree<int, std::string> skills;
 };
 
 struct Monster : Entity, Combatant, Lootable {
@@ -127,6 +130,12 @@ using MerchantPtr = std::unique_ptr<Merchant>;
 
 using Wave     = std::vector<MonsterPtr>;
 using Bestiary = std::vector<MonsterPtr>;
+
+struct CombatAction {
+    Monster* target = nullptr;
+    int previous_hp = 0;
+    int previous_is_dead = 0;
+};
 
 /* Produces a plain non-owning Monster* from whatever MonsterPtr currently is.
    Use this when a function needs to hand back something to look at without
@@ -216,6 +225,10 @@ int  living_in_wave(Wave& wave);
 int  run_monster_round(Wave& wave, Hero& hero, int verbose,
                        std::vector<std::string>* acted_names);
 int  run_hero_round(Wave& wave, Hero& hero, int verbose);
+int run_hero_round(Wave& wave, Hero& hero, int verbose,
+                   ActionStack<CombatAction>& history);
+
+bool undo_combat_action(ActionStack<CombatAction>& history);
 int  run_encounter(Hero& hero, Wave& wave, int verbose);
 Wave build_wave(Bestiary& bestiary, const char* a, const char* b, const char* c);
 

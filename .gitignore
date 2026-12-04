@@ -14,3 +14,5 @@ CMakeUserPresets.json
 *.obj
 *.exe
 compile_commands.json
+
+.DS_Store
